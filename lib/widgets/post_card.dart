@@ -4,6 +4,8 @@ import 'package:instagram_clone/models/user.dart' as model;
 import 'package:instagram_clone/providers/user_provider.dart';
 import 'package:instagram_clone/resources/firestore_methods.dart';
 import 'package:instagram_clone/screens/comments_screen.dart';
+import 'package:instagram_clone/screens/messages_list_screen.dart';
+import 'package:instagram_clone/screens/profile_screen.dart';
 import 'package:instagram_clone/utils/colors.dart';
 import 'package:instagram_clone/utils/utils.dart';
 import 'package:instagram_clone/widgets/like_animation.dart';
@@ -62,6 +64,7 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final model.User? user = Provider.of<UserProvider>(context).getUser;
+    final String postId = widget.snap['postId'].toString();
 
     return Container(
       color: mobileBackgroundColor,
@@ -70,7 +73,7 @@ class _PostCardState extends State<PostCard> {
       ),
       child: Column(
         children: [
-          // SECCIÓN DE CABECERA (Header)
+          // SECCIÓN DE CABECERA (Header con navegación al perfil)
           Container(
             padding: const EdgeInsets.symmetric(
               vertical: 4,
@@ -78,25 +81,32 @@ class _PostCardState extends State<PostCard> {
             ).copyWith(right: 0),
             child: Row(
               children: <Widget>[
-                CircleAvatar(
-                  radius: 16,
-                  backgroundImage: NetworkImage(
-                    widget.snap['profImage'].toString(),
-                  ),
-                ),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      left: 8,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          widget.snap['username'].toString(),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
+                  child: InkWell(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => ProfileScreen(
+                            uid: widget.snap['uid'].toString(),
+                          ),
+                        ),
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundImage: NetworkImage(
+                            widget.snap['profImage'].toString(),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            widget.snap['username'].toString(),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -124,9 +134,7 @@ class _PostCardState extends State<PostCard> {
                                       child: Text(e),
                                     ),
                                     onTap: () {
-                                      deletePost(
-                                        widget.snap['postId'].toString(),
-                                      );
+                                      deletePost(postId);
                                       Navigator.of(context).pop();
                                     },
                                   ),
@@ -148,7 +156,7 @@ class _PostCardState extends State<PostCard> {
             onDoubleTap: () async {
               if (user != null) {
                 await FirestoreMethods().likePost(
-                  widget.snap['postId'].toString(),
+                  postId,
                   user.uid,
                   widget.snap['likes'],
                 );
@@ -211,7 +219,7 @@ class _PostCardState extends State<PostCard> {
                   onPressed: () async {
                     if (user != null) {
                       await FirestoreMethods().likePost(
-                        widget.snap['postId'].toString(),
+                        postId,
                         user.uid,
                         widget.snap['likes'],
                       );
@@ -226,7 +234,7 @@ class _PostCardState extends State<PostCard> {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (context) => CommentsScreen(
-                      postId: widget.snap['postId'].toString(),
+                      postId: postId,
                     ),
                   ),
                 ),
@@ -235,15 +243,59 @@ class _PostCardState extends State<PostCard> {
                 icon: const Icon(
                   Icons.send,
                 ),
-                onPressed: () {},
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MessagesListScreen(),
+                  ),
+                ),
               ),
               Expanded(
                 child: Align(
                   alignment: Alignment.bottomRight,
-                  child: IconButton(
-                    icon: const Icon(Icons.bookmark_border),
-                    onPressed: () {},
-                  ),
+                  child: user == null
+                      ? const IconButton(
+                          icon: Icon(Icons.bookmark_border),
+                          onPressed: null,
+                        )
+                      : StreamBuilder<DocumentSnapshot>(
+                          stream: FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(user.uid)
+                              .snapshots(),
+                          builder: (context, snapshot) {
+                            List savedPosts = [];
+                            if (snapshot.hasData && snapshot.data!.exists) {
+                              final data = snapshot.data!.data()
+                                  as Map<String, dynamic>?;
+                              savedPosts = data?['savedPosts'] ?? [];
+                            }
+                            final bool isSaved = savedPosts.contains(postId);
+
+                            return IconButton(
+                              icon: Icon(
+                                isSaved
+                                    ? Icons.bookmark
+                                    : Icons.bookmark_border,
+                                color: isSaved ? primaryColor : null,
+                              ),
+                              onPressed: () async {
+                                await FirestoreMethods().savePost(
+                                  postId,
+                                  user.uid,
+                                  savedPosts,
+                                );
+                                if (context.mounted) {
+                                  showSnackBar(
+                                    isSaved
+                                        ? 'Eliminado de guardados'
+                                        : 'Publicación guardada',
+                                    context,
+                                  );
+                                }
+                              },
+                            );
+                          },
+                        ),
                 ),
               ),
             ],
@@ -292,7 +344,7 @@ class _PostCardState extends State<PostCard> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (context) => CommentsScreen(
-                        postId: widget.snap['postId'].toString(),
+                        postId: postId,
                       ),
                     ),
                   ),

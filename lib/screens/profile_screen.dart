@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:instagram_clone/resources/firestore_methods.dart';
+import 'package:instagram_clone/screens/chat_screen.dart';
 import 'package:instagram_clone/screens/login_screen.dart';
 import 'package:instagram_clone/utils/colors.dart';
 import 'package:instagram_clone/utils/utils.dart';
@@ -22,6 +23,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int following = 0;
   bool isFollowing = false;
   bool isLoading = false;
+  int _selectedTab = 0; // 0 = Publicaciones, 1 = Guardados
 
   @override
   void initState() {
@@ -65,6 +67,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final String photoUrl = userData['photoUrl'] ?? '';
+    final String currentUid = FirebaseAuth.instance.currentUser!.uid;
+    final bool isOwnProfile = currentUid == widget.uid;
 
     return isLoading
         ? const Center(
@@ -115,28 +119,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceEvenly,
                                   children: [
-                                    FirebaseAuth.instance.currentUser!.uid ==
-                                            widget.uid
-                                        ? FollowButton(
-                                            text: 'Sign Out',
-                                            backgroundColor:
-                                                mobileBackgroundColor,
-                                            textColor: primaryColor,
-                                            borderColor: Colors.grey,
-                                            function: () async {
-                                              await FirebaseAuth.instance
-                                                  .signOut();
-                                              if (!context.mounted) return;
-                                              Navigator.of(context)
-                                                  .pushReplacement(
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      const LoginScreen(),
-                                                ),
-                                              );
-                                            },
-                                          )
-                                        : isFollowing
+                                    if (isOwnProfile)
+                                      FollowButton(
+                                        text: 'Sign Out',
+                                        backgroundColor: mobileBackgroundColor,
+                                        textColor: primaryColor,
+                                        borderColor: Colors.grey,
+                                        function: () async {
+                                          await FirebaseAuth.instance
+                                              .signOut();
+                                          if (!context.mounted) return;
+                                          Navigator.of(context)
+                                              .pushReplacement(
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const LoginScreen(),
+                                            ),
+                                          );
+                                        },
+                                      )
+                                    else ...[
+                                      Expanded(
+                                        child: isFollowing
                                             ? FollowButton(
                                                 text: 'Unfollow',
                                                 backgroundColor: Colors.white,
@@ -145,8 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 function: () async {
                                                   await FirestoreMethods()
                                                       .followUser(
-                                                    FirebaseAuth.instance
-                                                        .currentUser!.uid,
+                                                    currentUid,
                                                     userData['uid'],
                                                   );
                                                   setState(() {
@@ -163,8 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 function: () async {
                                                   await FirestoreMethods()
                                                       .followUser(
-                                                    FirebaseAuth.instance
-                                                        .currentUser!.uid,
+                                                    currentUid,
                                                     userData['uid'],
                                                   );
                                                   setState(() {
@@ -172,7 +174,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     followers++;
                                                   });
                                                 },
-                                              )
+                                              ),
+                                      ),
+                                      Expanded(
+                                        child: FollowButton(
+                                          text: 'Mensaje',
+                                          backgroundColor:
+                                              mobileBackgroundColor,
+                                          textColor: primaryColor,
+                                          borderColor: Colors.grey,
+                                          function: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => ChatScreen(
+                                                  receiverUid: userData['uid'],
+                                                  receiverUsername:
+                                                      userData['username'] ??
+                                                          'Usuario',
+                                                  receiverProfImage:
+                                                      userData['photoUrl'] ??
+                                                          '',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ],
@@ -200,43 +228,171 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ),
-                const Divider(),
-                FutureBuilder(
-                  future: FirebaseFirestore.instance
-                      .collection('posts')
-                      .where('uid', isEqualTo: widget.uid)
-                      .get(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
-                    }
-
-                    return GridView.builder(
-                      shrinkWrap: true,
-                      itemCount: (snapshot.data! as dynamic).docs.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 5,
-                        mainAxisSpacing: 1.5,
-                        childAspectRatio: 1,
+                const Divider(height: 1),
+                // Pestañas: Publicaciones vs Guardados (solo visible en tu perfil)
+                if (isOwnProfile)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _selectedTab = 0),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: _selectedTab == 0
+                                      ? primaryColor
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.grid_on,
+                              color: _selectedTab == 0
+                                  ? primaryColor
+                                  : secondaryColor,
+                            ),
+                          ),
+                        ),
                       ),
-                      itemBuilder: (context, index) {
-                        DocumentSnapshot snap =
-                            (snapshot.data! as dynamic).docs[index];
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _selectedTab = 1),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: _selectedTab == 1
+                                      ? primaryColor
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.bookmark_border,
+                              color: _selectedTab == 1
+                                  ? primaryColor
+                                  : secondaryColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                // Contenido según la pestaña activa
+                if (_selectedTab == 0 || !isOwnProfile)
+                  FutureBuilder(
+                    future: FirebaseFirestore.instance
+                        .collection('posts')
+                        .where('uid', isEqualTo: widget.uid)
+                        .get(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
 
-                        return SizedBox(
-                          child: Image(
+                      final docs = (snapshot.data! as dynamic).docs;
+
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: docs.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 5,
+                          mainAxisSpacing: 1.5,
+                          childAspectRatio: 1,
+                        ),
+                        itemBuilder: (context, index) {
+                          DocumentSnapshot snap = docs[index];
+
+                          return Image(
                             image: NetworkImage(snap['postUrl']),
                             fit: BoxFit.cover,
+                          );
+                        },
+                      );
+                    },
+                  )
+                else
+                  StreamBuilder<DocumentSnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('users')
+                        .doc(currentUid)
+                        .snapshots(),
+                    builder: (context, userSnapshot) {
+                      if (userSnapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+
+                      final data =
+                          userSnapshot.data?.data() as Map<String, dynamic>? ??
+                              {};
+                      final List savedIds = data['savedPosts'] ?? [];
+
+                      if (savedIds.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Text(
+                              'Aún no tienes publicaciones guardadas.',
+                              style: TextStyle(color: secondaryColor),
+                            ),
                           ),
                         );
-                      },
-                    );
-                  },
-                )
+                      }
+
+                      return StreamBuilder<QuerySnapshot>(
+                        stream: FirebaseFirestore.instance
+                            .collection('posts')
+                            .snapshots(),
+                        builder: (context, postsSnapshot) {
+                          if (!postsSnapshot.hasData) {
+                            return const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
+
+                          final savedDocs = postsSnapshot.data!.docs
+                              .where((doc) => savedIds.contains(doc.id))
+                              .toList();
+
+                          return GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: savedDocs.length,
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 5,
+                              mainAxisSpacing: 1.5,
+                              childAspectRatio: 1,
+                            ),
+                            itemBuilder: (context, index) {
+                              final snap = savedDocs[index];
+                              return Image(
+                                image: NetworkImage(snap['postUrl']),
+                                fit: BoxFit.cover,
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
               ],
             ),
           );
