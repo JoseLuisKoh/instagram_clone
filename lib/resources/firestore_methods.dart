@@ -7,18 +7,20 @@ import 'package:uuid/uuid.dart';
 class FirestoreMethods {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Subir publicación
+  // Subir publicación (imagen o video)
   Future<String> uploadPost(
     String description,
     Uint8List file,
     String uid,
     String username,
-    String profImage,
-  ) async {
+    String profImage, {
+    bool isVideo = false,
+  }) async {
     String res = "Some error occurred";
     try {
-      String photoUrl =
-          await StorageMethods().uploadImageToStorage('posts', file, true);
+      String mediaUrl = isVideo
+          ? await StorageMethods().uploadVideoToStorage('posts', file)
+          : await StorageMethods().uploadImageToStorage('posts', file, true);
 
       String postId = const Uuid().v1();
 
@@ -28,12 +30,15 @@ class FirestoreMethods {
         username: username,
         postId: postId,
         datePublished: DateTime.now(),
-        postUrl: photoUrl,
+        postUrl: mediaUrl,
         profImage: profImage,
         likes: [],
       );
 
-      await _firestore.collection('posts').doc(postId).set(post.toJson());
+      final Map<String, dynamic> postData = post.toJson();
+      postData['isVideo'] = isVideo;
+
+      await _firestore.collection('posts').doc(postId).set(postData);
       res = "success";
     } catch (err) {
       res = err.toString();

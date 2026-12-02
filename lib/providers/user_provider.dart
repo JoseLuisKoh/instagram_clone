@@ -6,7 +6,17 @@ class UserProvider with ChangeNotifier {
   User? _user;
   final AuthMethods _authMethods = AuthMethods();
 
-  User get getUser => _user!;
+  User get getUser =>
+      _user ??
+      const User(
+        username: '',
+        uid: '',
+        photoUrl: '',
+        email: '',
+        bio: '',
+        followers: [],
+        following: [],
+      );
 
   Future<void> refreshUser() async {
     User user = await _authMethods.getUserDetails();

@@ -9,6 +9,7 @@ import 'package:instagram_clone/screens/profile_screen.dart';
 import 'package:instagram_clone/utils/colors.dart';
 import 'package:instagram_clone/utils/utils.dart';
 import 'package:instagram_clone/widgets/like_animation.dart';
+import 'package:instagram_clone/widgets/video_post_player.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -64,7 +65,14 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final model.User? user = Provider.of<UserProvider>(context).getUser;
+    final bool hasValidUser = user != null && user.uid.isNotEmpty;
     final String postId = widget.snap['postId'].toString();
+    final Map<String, dynamic> snapMap =
+        widget.snap is Map<String, dynamic>
+            ? widget.snap
+            : (widget.snap.data() as Map<String, dynamic>);
+    final bool isVideo = snapMap['isVideo'] == true;
+    final String profImage = widget.snap['profImage']?.toString() ?? '';
 
     return Container(
       color: mobileBackgroundColor,
@@ -96,9 +104,14 @@ class _PostCardState extends State<PostCard> {
                       children: [
                         CircleAvatar(
                           radius: 16,
-                          backgroundImage: NetworkImage(
-                            widget.snap['profImage'].toString(),
-                          ),
+                          backgroundColor: Colors.grey[800],
+                          backgroundImage: profImage.isNotEmpty
+                              ? NetworkImage(profImage)
+                              : null,
+                          child: profImage.isEmpty
+                              ? const Icon(Icons.person,
+                                  size: 18, color: Colors.white)
+                              : null,
                         ),
                         Padding(
                           padding: const EdgeInsets.only(left: 8),
@@ -151,10 +164,10 @@ class _PostCardState extends State<PostCard> {
             ),
           ),
 
-          // SECCIÓN DE IMAGEN DEL POST CON DOBLE TOQUE
+          // SECCIÓN DE IMAGEN O VIDEO DEL POST CON DOBLE TOQUE
           GestureDetector(
             onDoubleTap: () async {
-              if (user != null) {
+              if (hasValidUser) {
                 await FirestoreMethods().likePost(
                   postId,
                   user.uid,
@@ -168,14 +181,23 @@ class _PostCardState extends State<PostCard> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                SizedBox(
-                  height: MediaQuery.of(context).size.height * 0.35,
-                  width: double.infinity,
-                  child: Image.network(
-                    widget.snap['postUrl'].toString(),
-                    fit: BoxFit.cover,
+                if (isVideo)
+                  VideoPostPlayer(
+                    videoUrl: widget.snap['postUrl'].toString(),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.55,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Image.network(
+                        widget.snap['postUrl'].toString(),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
                   ),
-                ),
                 AnimatedOpacity(
                   duration: const Duration(milliseconds: 200),
                   opacity: isLikeAnimating ? 1 : 0,
@@ -205,10 +227,10 @@ class _PostCardState extends State<PostCard> {
             children: <Widget>[
               LikeAnimation(
                 isAnimating:
-                    user != null && widget.snap['likes'].contains(user.uid),
+                    hasValidUser && widget.snap['likes'].contains(user.uid),
                 smallLike: true,
                 child: IconButton(
-                  icon: user != null && widget.snap['likes'].contains(user.uid)
+                  icon: hasValidUser && widget.snap['likes'].contains(user.uid)
                       ? const Icon(
                           Icons.favorite,
                           color: Colors.red,
@@ -217,7 +239,7 @@ class _PostCardState extends State<PostCard> {
                           Icons.favorite_border,
                         ),
                   onPressed: () async {
-                    if (user != null) {
+                    if (hasValidUser) {
                       await FirestoreMethods().likePost(
                         postId,
                         user.uid,
@@ -252,7 +274,7 @@ class _PostCardState extends State<PostCard> {
               Expanded(
                 child: Align(
                   alignment: Alignment.bottomRight,
-                  child: user == null
+                  child: !hasValidUser
                       ? const IconButton(
                           icon: Icon(Icons.bookmark_border),
                           onPressed: null,

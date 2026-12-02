@@ -64,6 +64,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  String _getThumbnailUrl(String url, bool isVideo) {
+    if (isVideo && url.contains('/video/upload/')) {
+      return url.replaceAll(
+        RegExp(r'\.(mp4|mov|webm|avi)$', caseSensitive: false),
+        '.jpg',
+      );
+    }
+    return url;
+  }
+
+  Widget _buildMediaTile(DocumentSnapshot snap) {
+    final data = snap.data() as Map<String, dynamic>? ?? {};
+    final String postUrl = data['postUrl']?.toString() ?? '';
+    final bool isVideo = data['isVideo'] == true ||
+        postUrl.toLowerCase().endsWith('.mp4');
+    final String thumbUrl = _getThumbnailUrl(postUrl, isVideo);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.network(
+          thumbUrl,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            color: Colors.grey[900],
+            child: const Icon(
+              Icons.videocam,
+              color: Colors.white54,
+              size: 32,
+            ),
+          ),
+        ),
+        if (isVideo)
+          const Positioned(
+            top: 6,
+            right: 6,
+            child: Icon(
+              Icons.play_circle_fill,
+              color: Colors.white,
+              size: 20,
+              shadows: [
+                Shadow(
+                  blurRadius: 4,
+                  color: Colors.black54,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final String photoUrl = userData['photoUrl'] ?? '';
@@ -312,12 +364,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           childAspectRatio: 1,
                         ),
                         itemBuilder: (context, index) {
-                          DocumentSnapshot snap = docs[index];
-
-                          return Image(
-                            image: NetworkImage(snap['postUrl']),
-                            fit: BoxFit.cover,
-                          );
+                          return _buildMediaTile(docs[index]);
                         },
                       );
                     },
@@ -382,11 +429,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               childAspectRatio: 1,
                             ),
                             itemBuilder: (context, index) {
-                              final snap = savedDocs[index];
-                              return Image(
-                                image: NetworkImage(snap['postUrl']),
-                                fit: BoxFit.cover,
-                              );
+                              return _buildMediaTile(savedDocs[index]);
                             },
                           );
                         },
